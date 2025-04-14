@@ -1,0 +1,7 @@
+altgraph==0.17.4
+packaging==24.2
+pefile==2023.2.7
+playsound==1.2.2
+pynput==1.8.1
+pywin32-ctypes==0.2.3
+six==1.17.0
