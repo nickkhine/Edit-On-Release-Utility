@@ -1,7 +1,6 @@
 use std::error::Error;
-use std::f32::consts::TAU;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -10,26 +9,18 @@ use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 
 const BEEP_WAV: &[u8] = include_bytes!("../assets/beep.wav");
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Sound {
-    Mistake = 1,
-    On = 2,
-    Off = 3,
-}
-
-/// Keeps an output stream open permanently and mixes preloaded samples, so triggering a sound is a
+/// Keeps an output stream open permanently and plays a preloaded beep, so triggering it is a
 /// single atomic store with no file I/O, decoding or device setup on the hot path.
 pub struct Audio {
     gain: AtomicU32,
-    pending: AtomicU8,
+    pending: AtomicBool,
 }
 
 impl Audio {
     pub fn start(volume_pct: u32) -> Arc<Self> {
         let audio = Arc::new(Self {
             gain: AtomicU32::new(0),
-            pending: AtomicU8::new(0),
+            pending: AtomicBool::new(false),
         });
         audio.set_volume(volume_pct);
         let worker = audio.clone();
@@ -40,8 +31,8 @@ impl Audio {
         audio
     }
 
-    pub fn play(&self, sound: Sound) {
-        self.pending.store(sound as u8, Ordering::Release);
+    pub fn play_beep(&self) {
+        self.pending.store(true, Ordering::Release);
     }
 
     pub fn set_volume(&self, pct: u32) {
@@ -79,12 +70,12 @@ impl Audio {
         let name = device.name()?;
         let supported = device.default_output_config()?;
         let config = supported.config();
-        let clips = Clips::new(config.sample_rate.0);
+        let beep = load_beep(config.sample_rate.0);
         let failed = Arc::new(AtomicBool::new(false));
         let stream = match supported.sample_format() {
-            SampleFormat::F32 => self.build::<f32>(&device, &config, clips, failed.clone())?,
-            SampleFormat::I16 => self.build::<i16>(&device, &config, clips, failed.clone())?,
-            SampleFormat::U16 => self.build::<u16>(&device, &config, clips, failed.clone())?,
+            SampleFormat::F32 => self.build::<f32>(&device, &config, beep, failed.clone())?,
+            SampleFormat::I16 => self.build::<i16>(&device, &config, beep, failed.clone())?,
+            SampleFormat::U16 => self.build::<u16>(&device, &config, beep, failed.clone())?,
             other => return Err(format!("unsupported sample format {other:?}").into()),
         };
         stream.play()?;
@@ -95,7 +86,7 @@ impl Audio {
         self: &Arc<Self>,
         device: &cpal::Device,
         config: &cpal::StreamConfig,
-        clips: Clips,
+        beep: Vec<f32>,
         failed: Arc<AtomicBool>,
     ) -> Result<cpal::Stream, cpal::BuildStreamError>
     where
@@ -103,29 +94,25 @@ impl Audio {
     {
         let audio = self.clone();
         let channels = config.channels as usize;
-        // (clip index, next sample position)
-        let mut playing: Option<(usize, usize)> = None;
+        // Next sample of the beep to output, or None when silent.
+        let mut pos: Option<usize> = None;
         device.build_output_stream(
             config,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
-                let pending = audio.pending.swap(0, Ordering::Acquire);
-                if pending != 0 {
-                    playing = Some((pending as usize - 1, 0));
+                if audio.pending.swap(false, Ordering::Acquire) {
+                    pos = Some(0);
                 }
                 let gain = f32::from_bits(audio.gain.load(Ordering::Relaxed));
                 for frame in data.chunks_mut(channels) {
-                    let value = match playing {
-                        Some((clip, pos)) => match clips.0[clip].get(pos) {
-                            Some(&sample) => {
-                                playing = Some((clip, pos + 1));
-                                sample * gain
-                            }
-                            None => {
-                                playing = None;
-                                0.0
-                            }
-                        },
-                        None => 0.0,
+                    let value = match pos.and_then(|p| beep.get(p)) {
+                        Some(&sample) => {
+                            pos = pos.map(|p| p + 1);
+                            sample * gain
+                        }
+                        None => {
+                            pos = None;
+                            0.0
+                        }
                     };
                     frame.fill(T::from_sample(value));
                 }
@@ -136,20 +123,10 @@ impl Audio {
     }
 }
 
-/// Mono samples at the device rate, indexed by `Sound as usize - 1`.
-struct Clips([Vec<f32>; 3]);
-
-impl Clips {
-    fn new(rate: u32) -> Self {
-        let beep = decode_wav(BEEP_WAV)
-            .map(|(samples, src_rate)| resample(trim_leading_silence(&samples), src_rate, rate))
-            .unwrap_or_else(|| tones(&[880.0, 880.0], rate));
-        Self([
-            beep,
-            tones(&[660.0, 990.0], rate),
-            tones(&[990.0, 660.0], rate),
-        ])
-    }
+/// The embedded beep as mono samples at the output device's sample rate.
+fn load_beep(rate: u32) -> Vec<f32> {
+    let (samples, src_rate) = decode_wav(BEEP_WAV).expect("assets/beep.wav must be 16-bit PCM");
+    resample(trim_leading_silence(&samples), src_rate, rate)
 }
 
 /// Minimal 16-bit PCM WAV reader; channels are averaged down to mono.
@@ -216,22 +193,6 @@ fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
             let a = input[j];
             let b = input.get(j + 1).copied().unwrap_or(a);
             a + (b - a) * frac
-        })
-        .collect()
-}
-
-/// Short sine blips with 5ms fades (to avoid clicks), used for the on/off hotkey cues.
-fn tones(freqs: &[f32], rate: u32) -> Vec<f32> {
-    let rate = rate as f32;
-    let len = (rate * 0.07) as usize;
-    let fade = rate * 0.005;
-    freqs
-        .iter()
-        .flat_map(|&freq| {
-            (0..len).map(move |i| {
-                let envelope = (i.min(len - i) as f32 / fade).min(1.0);
-                (i as f32 / rate * freq * TAU).sin() * envelope * 0.5
-            })
         })
         .collect()
 }

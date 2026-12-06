@@ -26,6 +26,7 @@ OutputBaseFilename=EditOnReleaseTrainer-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 CloseApplications=yes
 

@@ -1,8 +1,9 @@
 .venv
 main.spec
-icon.ico
-icon.png
+/icon.ico
+/icon.png
 src/build
 /target
 /dist
 /.toolchain
+__pycache__/

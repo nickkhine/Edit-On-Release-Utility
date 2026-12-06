@@ -3,7 +3,6 @@ use std::sync::atomic::Ordering;
 
 use eframe::egui::{self, Align, Color32, Layout, RichText};
 
-use crate::audio::Sound;
 use crate::config::Config;
 use crate::shared::{Shared, Target};
 
@@ -119,7 +118,7 @@ impl eframe::App for TrainerApp {
                         }
                         let test = ui.button("Test");
                         if slider.drag_stopped() || test.clicked() {
-                            self.shared.audio.play(Sound::Mistake);
+                            self.shared.audio.play_beep();
                         }
                     });
                     ui.end_row();

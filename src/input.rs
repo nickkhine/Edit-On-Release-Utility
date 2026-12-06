@@ -25,7 +25,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     RegisterClassW, WM_INPUT, WNDCLASSW,
 };
 
-use crate::audio::Sound;
 use crate::binding::{Binding, MouseButton, VK_ESCAPE};
 use crate::shared::Shared;
 use crate::win;
@@ -220,7 +219,7 @@ impl Detector {
         } else if pressed == bindings.toggle {
             shared.toggle_enabled();
         } else if pressed == bindings.edit && self.left_down && shared.is_enabled() {
-            shared.audio.play(Sound::Mistake);
+            shared.audio.play_beep();
             shared.mistakes.fetch_add(1, Ordering::Relaxed);
             shared.request_repaint();
         }

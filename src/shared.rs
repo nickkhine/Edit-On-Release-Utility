@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use eframe::egui;
 
-use crate::audio::{Audio, Sound};
+use crate::audio::Audio;
 use crate::binding::Binding;
 use crate::config::Config;
 
@@ -61,9 +61,7 @@ impl Shared {
     }
 
     pub fn toggle_enabled(&self) {
-        let now_enabled = !self.enabled.fetch_xor(true, Ordering::AcqRel);
-        self.audio
-            .play(if now_enabled { Sound::On } else { Sound::Off });
+        self.enabled.fetch_xor(true, Ordering::AcqRel);
         self.request_repaint();
     }
 
