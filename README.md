@@ -1,54 +1,59 @@
-# 🎮 Mouse + Key Sound Trigger for Fortnite Edit Training
+# Edit On Release Trainer
 
-This simple Python application plays a sound whenever the user presses a specific key **while holding down the left mouse button**. It’s designed as a training tool for Fortnite players using **edit on release**, providing an **audio cue** when a player:
+A tiny Windows app for Fortnite players switching to **Edit on Release**. It plays a sound every time you press your Edit key **while still holding Left Click** (the old "confirm edit with a click" habit), so you can hear the mistake and train it out.
 
-- Attempts to confirm an edit with their edit key bind
-- Tries to start an edit while still holding a build
+## Install
 
-This feedback helps identify and correct timing mistakes during gameplay.
+Download from the [latest release](https://github.com/nickkhine/Edit-On-Release-Utility/releases/latest):
 
----
+- **`EditOnReleaseTrainer-Setup.exe`**: installs to your user folder (no admin needed) and adds a Start Menu shortcut and an uninstaller.
+- **`EditOnReleaseTrainer.exe`**: portable, no install. Put it anywhere and double-click it.
 
-## 💡 Features
+Windows may show **"Windows protected your PC"** because the app is new and not code-signed yet. Click **More info → Run anyway**.
 
-- ✅ **Customizable Key Bind**: Choose your own key for triggering the sound.
-- 🎧 **Instant Audio Feedback**: Get a sound cue every time the condition is met.
-- 🖱️ **Mouse + Keyboard Listener**: Only triggers when a key is pressed **with** the left mouse button held.
-- 🖥️ **Simple GUI**: Start/Stop the listener and set your key all from an easy interface.
+## Use
 
----
+1. Launch the app and leave it running in the background while you play.
+2. Click the **Edit key** button and press the key (or mouse button) you edit with in Fortnite.
+3. Adjust **Volume** and press **Test** to hear it.
+4. Press the **Pause hotkey** (default **F8**) anywhere, including in-game, to pause or resume. A rising tone means on and a falling tone means off.
 
-## 🚀 Getting Started
+Settings are saved to `%APPDATA%\EditOnReleaseTrainer\config.json`.
 
-### Prerequisites
+### Is it safe to use with Fortnite?
 
-Make sure you have the following Python packages installed:
+The app never touches the game. It reads keyboard and mouse input the same passive way Discord push-to-talk and OBS do, and it does not inject, automate, or send any input. That said, only Epic can make guarantees about its anti-cheat.
 
-```bash
-pip install pynput playsound
+### Troubleshooting
+
+- **No sound while in-game:** if Fortnite or its launcher was started as administrator, run this app as administrator too (Windows blocks non-admin apps from seeing input sent to admin windows).
+- **Changed audio device:** the app switches to the new default output device within about a second.
+
+## Why it's fast
+
+- **Raw Input instead of keyboard/mouse hooks.** Hooks (what `pynput` uses) sit in the input path, and Windows waits for them before the game gets each keypress or mouse movement. Raw Input only receives a passive copy, so the app cannot add input lag to the game.
+- **Always-open audio stream with preloaded samples.** Playing the sound is a single atomic write that the audio thread picks up on its next ~10 ms buffer. There is no file loading, decoding, or thread creation per beep.
+- **Native, single exe.** Written in Rust with the C runtime statically linked, so it has no Python runtime and no dependencies to install.
+
+## Building from source
+
+Requires [Rust](https://rustup.rs) on Windows.
+
+```powershell
+cargo build --release
+# -> target\release\edit-on-release-trainer.exe
 ```
 
----
+## Releasing
 
-## 🕹️ How It Works
+CI (`.github/workflows/build.yml`) builds every push on a Windows runner and uploads the exe and installer as a workflow artifact. To publish a release:
 
-This tool is designed to give audio feedback when specific actions occur during gameplay, particularly useful for players who use **edit on release** in Fortnite.
+```bash
+# bump `version` in Cargo.toml first
+git tag v1.0.0
+git push origin v1.0.0
+```
 
-### ✅ Steps to Use:
+The tag build attaches `EditOnReleaseTrainer.exe`, `EditOnReleaseTrainer-Setup.exe`, and `SHA256SUMS.txt` to a GitHub Release.
 
-1. **Launch the App**  
-   Run the script and the GUI window will open.
-
-2. **Set Your Edit Key**  
-   In the text field labeled `Edit Key`, enter the key you use for editing in Fortnite (e.g., `e`).
-
-3. **Press Start**  
-   Click the **Start** button to begin listening for inputs.
-
-4. **Triggering the Sound**  
-   Once active, the program will play a sound when **both** of the following happen:
-   - You press the **edit key** you configured
-   - While holding down the **left mouse button**
-
-
-
+The original Python prototype is kept in `legacy-python/`.

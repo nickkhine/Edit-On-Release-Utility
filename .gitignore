@@ -3,3 +3,6 @@ main.spec
 icon.ico
 icon.png
 src/build
+/target
+/dist
+/.toolchain

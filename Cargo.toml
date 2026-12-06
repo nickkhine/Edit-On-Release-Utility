@@ -1,0 +1,27 @@
+[package]
+name = "edit-on-release-trainer"
+version = "1.0.0"
+edition = "2024"
+description = "Plays a sound when you press your Edit key while holding Left Click, to help Fortnite players learn Edit on Release."
+
+[dependencies]
+cpal = "0.15.3"
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Input",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
